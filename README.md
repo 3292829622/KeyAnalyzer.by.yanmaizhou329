@@ -1,15 +1,16 @@
 # KeyAnalyzer.by.yanmaizhou329
 
-A real-time osu!mania 4K key pattern analyzer overlay for **tosu**. Displays pattern ratios and timeline analysis during gameplay.
+A real-time osu!mania 4K and 7K key pattern analyzer overlay for **tosu**. Displays pattern ratios and timeline analysis during gameplay.
 
 ## Features
 
-- **Pattern Ratios**: Shows the percentage distribution of 4 main key patterns (Jack, Stream, JHS, Tech)
-- **Sub Patterns**: Detailed breakdown of 12 sub-patterns:
-  - Jack: Jack-S (小叠), Jack-M (中叠), Jack-L (大叠)
-  - JHS: JHS-JS (双押), JHS-HS (三押), JHS-QS (四押)
+- **Pattern Ratios**: Shows the percentage distribution of 4 main key patterns (Jack, Single Stream, JHS, Tech)
+- **Sub Patterns**: Detailed breakdown of chord and jack sub-patterns:
+  - Jack: Jack-S (小叠), Jack-M (中叠), Jack-L (大叠), Jack-QS (4K Quad Stream)
+  - JHS: JHS-JS (双押), JHS-HS (三押), JHS-QS (7K Quad Stream), JHS-BR (衩)
   - Stream: Stream-N (普通), Stream-C (大乱)
   - Tech: Tech-J (叠Tech), Tech-S (Stream Tech), Tech-M (JHS Tech), Tech-P (纯Tech)
+- **Long notes**: Release (协调), Inverse (反键), Shield (面盾), and LN Chordstream (面切) are independent coverage values and may overlap. Regular KFX uses note heads (HO).
 - **Timeline Analysis**: Visual timeline showing pattern distribution across the entire beatmap
 - **Real-time Updates**: Automatically updates when switching beatmaps
 - **Zero Dependency**: Pure frontend implementation, no Python or external services required
@@ -80,9 +81,9 @@ export const APP_CONFIG = {
 
 | Pattern | Color | Sub-patterns |
 |---------|-------|--------------|
-| Jack | Red (#e74c3c) | Jack-S, Jack-M, Jack-L |
+| Jack | Red (#e74c3c) | Jack-S, Jack-M, Jack-L, Jack-QS |
 | Stream | Blue (#3498db) | Stream-N, Stream-C |
-| JHS | Green (#2ecc71) | JHS-JS, JHS-HS, JHS-QS |
+| JHS | Green (#2ecc71) | JHS-JS, JHS-HS, JHS-QS, JHS-BR |
 | Tech | Orange (#f39c12) | Tech-J, Tech-S, Tech-M, Tech-P |
 
 ## License
@@ -91,7 +92,7 @@ MIT License
 
 ## Credits
 
-- Key pattern analysis algorithm based on osu!mania 4K pattern recognition research
+- Key pattern analysis algorithm based on the AstrBot plugin's KFX analyzer, ported to browser JavaScript
 - WebSocket connection implementation inspired by [ManiaMapAnalyser.by.Leo_Black](https://github.com/Leo-Black/ManiaMapAnalyser)
 
 ## Contributing

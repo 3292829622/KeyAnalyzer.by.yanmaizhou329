@@ -10,9 +10,11 @@ const SUB_PATTERN_COLORS = {
     "Jack-S": "#ff8787",
     "Jack-M": "#e74c3c",
     "Jack-L": "#b91c1c",
+    "Jack-QS": "#e85db0",
     "JHS-JS": "#6ee7b7",
     "JHS-HS": "#10b981",
     "JHS-QS": "#059669",
+    "JHS-BR": "#0e7490",
     "Stream-N": "#74b9ff",
     "Stream-C": "#1e40af",
     "Tech-J": "#fde066",
@@ -21,6 +23,17 @@ const SUB_PATTERN_COLORS = {
     "Tech-P": "#ea580c",
     Unknown: "#7f8c8d",
 };
+
+const LN_STYLES = {
+    Release: ["协调 · Release", "#c4a8ff"],
+    Inverse: ["反键 · Inverse", "#f28dc0"],
+    Shield: ["面盾 · Shield", "#ffd28b"],
+    LNStream: ["面切 · LN Chordstream", "#82e4d0"],
+};
+const SUB_PATTERN_LABELS = { "Jack-QS": "Quad Stream (Jack)", "JHS-QS": "Quad Stream (JHS)",
+    "JHS-BR": "Bracket (衩)" };
+const lnSection = document.getElementById("ln-section");
+const lnBars = document.getElementById("ln-bars");
 
 const patternBarsEl = document.getElementById("pattern-bars");
 const subPatternBarsEl = document.getElementById("sub-pattern-bars");
@@ -88,9 +101,25 @@ export function renderAnalysis(data) {
     if (currentSettings.showSubPatterns) {
         renderSubPatternBars(data);
     }
+    renderLn(data.ln);
     if (currentSettings.showTimeline) {
         renderTimeline(data);
     }
+}
+
+function renderLn(ln) {
+    if (!lnSection || !lnBars) return;
+    lnSection.hidden = !ln?.hold_count || !currentSettings.showSubPatterns;
+    lnBars.replaceChildren();
+    if (lnSection.hidden) return;
+    lnBars.innerHTML = Object.entries(LN_STYLES).map(([key, [label, color]]) => {
+        const ratio = Math.max(0, Math.min(100, Number(ln.patterns[key]?.ratio) || 0));
+        return `<div class="sub-pattern-bar-item">
+            <div class="sub-pattern-bar-label">${label}</div>
+            <div class="sub-pattern-bar-track"><div class="sub-pattern-bar-fill" style="width:${ratio}%;background:${color}"></div></div>
+            <div class="sub-pattern-bar-value">${ratio.toFixed(1)}%</div>
+        </div>`;
+    }).join("");
 }
 
 function renderPatternBars(data) {
@@ -99,12 +128,12 @@ function renderPatternBars(data) {
     const patternOrder = ["Jack", "Stream", "JHS", "Tech"];
 
     const bars = patternOrder.map((pattern) => {
-        const ratio = data.pattern_ratios[pattern] || 0;
+        const ratio = (data.pattern_note_ratios ?? data.pattern_ratios)[pattern] || 0;
         const color = PATTERN_COLORS[pattern] || "#7f8c8d";
 
         return `
             <div class="pattern-bar-item">
-                <div class="pattern-bar-label">${pattern}</div>
+                <div class="pattern-bar-label">${pattern === "Stream" ? "Single Stream" : pattern}</div>
                 <div class="pattern-bar-track">
                     <div class="pattern-bar-fill" style="width: ${ratio}%; background: ${color}"></div>
                 </div>
@@ -120,21 +149,21 @@ function renderSubPatternBars(data) {
     if (!subPatternBarsEl || !data || !data.sub_pattern_ratios) return;
 
     const subPatternOrder = [
-        "Jack-S", "Jack-M", "Jack-L",
-        "JHS-JS", "JHS-HS", "JHS-QS",
+        "Jack-S", "Jack-M", "Jack-L", "Jack-QS",
+        "JHS-JS", "JHS-HS", "JHS-QS", "JHS-BR",
         "Stream-N", "Stream-C",
         "Tech-J", "Tech-S", "Tech-M", "Tech-P",
     ];
 
     const bars = subPatternOrder.map((subPattern) => {
-        const ratio = data.sub_pattern_ratios[subPattern] || 0;
+        const ratio = (data.sub_pattern_note_ratios ?? data.sub_pattern_ratios)[subPattern] || 0;
         if (ratio === 0) return "";
         
         const color = SUB_PATTERN_COLORS[subPattern] || "#7f8c8d";
 
         return `
             <div class="sub-pattern-bar-item">
-                <div class="sub-pattern-bar-label">${subPattern}</div>
+                <div class="sub-pattern-bar-label">${SUB_PATTERN_LABELS[subPattern] ?? subPattern}</div>
                 <div class="sub-pattern-bar-track">
                     <div class="sub-pattern-bar-fill" style="width: ${ratio}%; background: ${color}"></div>
                 </div>
@@ -187,7 +216,7 @@ function renderTimelineLegend() {
     const legend = Object.entries(SUB_PATTERN_COLORS).map(([subPattern, color]) => `
         <div class="legend-item">
             <div class="legend-color" style="background: ${color}"></div>
-            <div class="legend-text">${subPattern}</div>
+            <div class="legend-text">${SUB_PATTERN_LABELS[subPattern] ?? subPattern}</div>
         </div>
     `).join("");
 

@@ -1,3 +1,5 @@
+import { analyzeLongNotes, median } from "./longNotes.js";
+
 const PatternType = {
     JACK: "Jack",
     STREAM: "Stream",
@@ -10,9 +12,11 @@ const SubPatternType = {
     JACK_SMALL: "Jack-S",
     JACK_MEDIUM: "Jack-M",
     JACK_LARGE: "Jack-L",
+    JACK_QUAD: "Jack-QS",
     JHS_JS: "JHS-JS",
     JHS_HS: "JHS-HS",
     JHS_QS: "JHS-QS",
+    JHS_BRACKET: "JHS-BR",
     STREAM_NORMAL: "Stream-N",
     STREAM_CHAOS: "Stream-C",
     TECH_JACK: "Tech-J",
@@ -39,6 +43,7 @@ class BeatmapInfo {
         this.version = "";
         this.creator = "";
         this.keyCount = 4;
+        this.timingPoints = [];
         this.totalTime = 0;
         this.noteCount = 0;
         this.notes = [];
@@ -94,17 +99,24 @@ function parseOsuFromText(content) {
                 }
             } else if (currentSection === 'Metadata') {
                 if (trimmedLine.startsWith('Title:')) {
-                    bm.title = trimmedLine.split(':', 1)[1].trim();
+                    bm.title = trimmedLine.slice(trimmedLine.indexOf(':') + 1).trim();
                 } else if (trimmedLine.startsWith('Artist:')) {
-                    bm.artist = trimmedLine.split(':', 1)[1].trim();
+                    bm.artist = trimmedLine.slice(trimmedLine.indexOf(':') + 1).trim();
                 } else if (trimmedLine.startsWith('Version:')) {
-                    bm.version = trimmedLine.split(':', 1)[1].trim();
+                    bm.version = trimmedLine.slice(trimmedLine.indexOf(':') + 1).trim();
                 } else if (trimmedLine.startsWith('Creator:')) {
-                    bm.creator = trimmedLine.split(':', 1)[1].trim();
+                    bm.creator = trimmedLine.slice(trimmedLine.indexOf(':') + 1).trim();
                 }
             } else if (currentSection === 'Difficulty') {
                 if (trimmedLine.startsWith('CircleSize:')) {
                     bm.keyCount = parseInt(trimmedLine.split(':')[1].trim(), 10);
+                }
+            } else if (currentSection === 'TimingPoints') {
+                const parts = trimmedLine.split(',');
+                const time = Number(parts[0]);
+                const beat = Number(parts[1]);
+                if (Number.isFinite(time) && beat > 0 && (parts.length < 7 || parts[6] === '1')) {
+                    bm.timingPoints.push([time, beat]);
                 }
             } else if (currentSection === 'HitObjects') {
                 const note = parseHitObject(trimmedLine, bm.keyCount);
@@ -124,6 +136,7 @@ function parseOsuFromText(content) {
         throw new Error(`At least 4K beatmap required (current ${bm.keyCount}K)`);
     }
 
+    bm.timingPoints.sort((a, b) => a[0] - b[0]);
     bm.notes.sort((a, b) => a.time - b.time);
     bm.noteCount = bm.notes.length;
 
@@ -244,7 +257,7 @@ function detectJacks(notes) {
                 }
             } else {
                 if (gIdx > 0 && groupCols[gIdx - 1].has(col)) {
-                    if (gIdx - streakStart >= 2) {
+                    if (gIdx - streakStart >= 3) {
                         for (let sg = streakStart; sg < gIdx; sg++) {
                             for (const n of chords[sg]) {
                                 if (n.column === col) {
@@ -260,7 +273,7 @@ function detectJacks(notes) {
 
         if (groupCols.length > 0 && groupCols[groupCols.length - 1].has(col)) {
             const endIdx = groupCols.length;
-            if (endIdx - streakStart >= 2) {
+            if (endIdx - streakStart >= 3) {
                 for (let sg = streakStart; sg < endIdx; sg++) {
                     for (const n of chords[sg]) {
                         if (n.column === col) {
@@ -560,7 +573,7 @@ function computeAbarSunny(notes, windowSizeMs = 15000) {
     return avg > 0 ? variance / (avg * avg) : 0;
 }
 
-function classify(density, jackRate, chordRatio, colEntropy, colDom, iv, colSpan, lnRatio) {
+function classify(density, jackRate, chordRatio, colEntropy, colDom, iv, colSpan) {
     if (USE_OLD_ALGORITHM) {
         if (jackRate > 0.30) {
             return [PatternType.JACK, jackRate * 100];
@@ -582,16 +595,6 @@ function classify(density, jackRate, chordRatio, colEntropy, colDom, iv, colSpan
             return [PatternType.TECH, iv * 60];
         }
         return [PatternType.JACK, jackRate * 100];
-    }
-
-    if (lnRatio > 0.15) {
-        if (density < 0.4) {
-            return [PatternType.STREAM, (1.0 - chordRatio) * 60];
-        }
-        if (chordRatio >= 0.55) {
-            return [PatternType.JHS, chordRatio * 60];
-        }
-        return [PatternType.TECH, iv * 60];
     }
 
     if (iv > 0.80) {
@@ -729,7 +732,7 @@ function classify(density, jackRate, chordRatio, colEntropy, colDom, iv, colSpan
     return [PatternType.STREAM, (1.0 - chordRatio) * 60];
 }
 
-function classifySub(pattern, jackRate, density, jackDensity, chordCounts, chordRatio, iv) {
+function classifySub(pattern, jackRate, density, jackDensity, chordCounts, chordRatio, iv, keyCount) {
     const singles = chordCounts[0];
     const doubles = chordCounts[1];
     const triples = chordCounts[2];
@@ -753,7 +756,7 @@ function classifySub(pattern, jackRate, density, jackDensity, chordCounts, chord
     }
 
     else if (pattern === PatternType.JHS) {
-        if (quads >= 5) {
+        if (keyCount === 7 ? quads >= 2 && quads / totalChords >= 0.08 : keyCount !== 4 && quads >= 5) {
             return SubPatternType.JHS_QS;
         }
         if (totalChords > 0) {
@@ -794,6 +797,82 @@ function classifySub(pattern, jackRate, density, jackDensity, chordCounts, chord
     return SubPatternType.UNKNOWN;
 }
 
+// Compare neighboring rows using their local spacing instead of a fixed BPM threshold.
+function classify7k(chords, singles) {
+    const rowCount = chords.length;
+    if (rowCount < 2) return [PatternType.UNKNOWN, 0, 0];
+
+    const gaps = chords.slice(1).map((row, i) => row[0].time - chords[i][0].time);
+    const typicalGap = median(gaps);
+    const ratios = gaps.map(gap => Math.min(gap / typicalGap, 2.75));
+    const regularity = ratios.filter(r => r >= 0.80 && r <= 1.22).length / gaps.length;
+    const uneven = ratios.filter(r => r < 0.73 || (r > 1.31 && r < 1.74)).length / gaps.length;
+    const changes = ratios.slice(1).filter((r, i) => Math.max(r / ratios[i], ratios[i] / r) > 1.32).length
+        / Math.max(1, rowCount - 2);
+    const fastGap = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 5)];
+    const fastShare = gaps.filter(gap => gap <= fastGap * 1.24).length / gaps.length;
+
+    const lanes = chords.map(row => new Set(row.map(note => note.column)));
+    const tapCount = lanes.reduce((sum, row) => sum + row.size, 0);
+    const repeats = lanes.slice(1).map((row, i) =>
+        gaps[i] <= typicalGap * 2.75 ? new Set([...lanes[i]].filter(lane => row.has(lane))) : new Set());
+    const repeatPressure = 2 * repeats.reduce((sum, row) => sum + row.size, 0) / tapCount;
+    const triplePressure = 3 * repeats.slice(1).reduce((sum, row, i) =>
+        sum + [...row].filter(lane => repeats[i].has(lane)).length, 0) / tapCount;
+    const jackRate = (repeats[0].size + repeats.at(-1).size + repeats.slice(1).reduce(
+        (sum, row, i) => sum + new Set([...row, ...repeats[i]]).size, 0)) / tapCount;
+    const chordShare = 1 - singles / rowCount;
+    if (repeatPressure >= 0.42 || (repeatPressure >= 0.26 && triplePressure >= 0.17)) {
+        return [PatternType.JACK, jackRate * 100, jackRate];
+    }
+
+    let brackets = 0;
+    if (repeatPressure < 0.25) {
+        for (let i = 0; i + 2 < rowCount; i++) {
+            const first = gaps[i], second = gaps[i + 1];
+            if (Math.max(first, second) > Math.min(first, second) * 1.35 ||
+                Math.max(first, second) > typicalGap * 2) continue;
+            const [a, b, c] = lanes.slice(i, i + 3);
+            if ([0, 4].some(left => {
+                const right = left + 2, middle = left + 1;
+                const outer = row => row.has(left) && row.has(right);
+                const noOuter = row => !row.has(left) && !row.has(right);
+                return (outer(a) && outer(c) && noOuter(b) && b.has(middle) && !a.has(middle) && !c.has(middle)) ||
+                    (a.has(middle) && c.has(middle) && !b.has(middle) && outer(b) && noOuter(a) && noOuter(c));
+            })) brackets++;
+        }
+    }
+    if (brackets >= 2 && brackets >= (rowCount - 2) * 0.10) {
+        return [PatternType.JHS, Math.max(chordShare, brackets / (rowCount - 2)) * 60, jackRate, SubPatternType.JHS_BRACKET];
+    }
+
+    const sustainedChords = repeatPressure < 0.23 &&
+        ((chordShare >= 0.74 && fastShare >= 0.70) || (chordShare >= 0.78 && changes < 0.38));
+    const technical =
+        (changes >= 0.23 && regularity < 0.88 &&
+            (chordShare >= 0.34 || repeatPressure >= 0.07 || (changes >= 0.55 && uneven >= 0.25))) ||
+        (fastShare < 0.63 && uneven >= 0.15 && (repeatPressure >= 0.04 || chordShare >= 0.40)) ||
+        (changes >= 0.14 && regularity < 0.80 && repeatPressure >= 0.12);
+    if (technical && !sustainedChords) {
+        return [PatternType.TECH, Math.max(changes, uneven, repeatPressure) * 60, jackRate];
+    }
+    if (repeatPressure >= 0.31 || triplePressure >= 0.14) {
+        return [PatternType.JACK, jackRate * 100, jackRate];
+    }
+    const steps = new Map();
+    let previous = -1, chordRows = 0;
+    for (let i = 0; i < lanes.length; i++) {
+        if (lanes[i].size < 2) continue;
+        if (previous >= 0) steps.set(i - previous, (steps.get(i - previous) || 0) + 1);
+        previous = i;
+        chordRows++;
+    }
+    const recurringChords = regularity >= 0.85 && chordShare >= 0.20 && chordRows >= 2
+        && Math.max(...steps.values()) >= (chordRows - 1) * 0.65;
+    if (chordShare >= 0.53 || recurringChords) return [PatternType.JHS, chordShare * 60, jackRate];
+    return [PatternType.STREAM, (1 - chordShare) * 60, jackRate];
+}
+
 class PatternAnalyzer {
     constructor(beatmap) {
         this.beatmap = beatmap;
@@ -803,22 +882,34 @@ class PatternAnalyzer {
 
     analyze() {
         const notes = this.beatmap.notes;
-        const totalTime = this.beatmap.totalTime;
-        if (totalTime <= 0 || !notes || notes.length === 0) {
+        const totalTime = notes.at(-1)?.time ?? 0;
+        if (totalTime <= 0) {
             return [];
         }
 
         const results = [];
         let idx = 0;
 
-        const sortedNotes = [...notes].sort((a, b) => a.time - b.time);
+        const sortedNotes = notes.map(note => note.isHold ? new Note(note.time, note.column, false) : note);
         const totalNotes = sortedNotes.length;
         const step = this.WINDOW_NOTES - this.OVERLAP_NOTES;
 
         const globalAvgDensity = totalTime > 0 ? notes.length / (totalTime / 1000) : 0;
 
-        for (let startIdx = 0; startIdx < totalNotes; startIdx += step) {
-            const endIdx = Math.min(startIdx + this.WINDOW_NOTES, totalNotes);
+        const keyCount = this.beatmap.keyCount;
+        const rowEnds = Array.from({ length: totalNotes + 1 }, (_, i) => i);
+        if (keyCount === 7) {
+            for (let i = totalNotes - 1; i > 0; i--) {
+                if (notes[i - 1].time === notes[i].time) rowEnds[i] = rowEnds[i + 1];
+            }
+        }
+        const starts = [...new Set(Array.from({ length: Math.ceil(totalNotes / step) },
+            (_, i) => rowEnds[i * step]))].filter(i => i < totalNotes);
+        if (keyCount === 7 && starts.length > 1 && totalNotes - starts.at(-1) < this.OVERLAP_NOTES / 2) {
+            starts.pop();
+        }
+        for (const [index, startIdx] of starts.entries()) {
+            const endIdx = rowEnds[Math.min(startIdx + this.WINDOW_NOTES, totalNotes)];
             if (endIdx - startIdx < 10) {
                 continue;
             }
@@ -831,16 +922,14 @@ class PatternAnalyzer {
             const n = winNotes.length;
             const density = dur > 0 ? n / (dur / 1000) : 0;
             const relDensity = globalAvgDensity > 0 ? density / globalAvgDensity : 0;
-            const lnRatio = n > 0 ? winNotes.filter(x => x.isHold).length / n : 0;
+            const lnRatio = notes.slice(startIdx, endIdx).filter(note => note.isHold).length / n;
 
             const chords = groupChords(winNotes);
             const singles = chords.filter(c => c.length === 1).length;
             const totalChordNotes = chords.reduce((sum, c) => sum + c.length, 0);
             const chordRatio = totalChordNotes > 0 ? (totalChordNotes - singles) / totalChordNotes : 0;
 
-            const [jackRate, colDom] = detectJacks(winNotes);
-
-            const keyCount = this.beatmap.keyCount;
+            const [legacyJackRate, colDom] = detectJacks(winNotes);
             const colCounts = [];
             for (let c = 0; c < keyCount; c++) {
                 colCounts.push(winNotes.filter(n => n.column === c).length);
@@ -860,8 +949,15 @@ class PatternAnalyzer {
             const pbar = computePbarSunny(winNotes);
             const abar = computeAbarSunny(winNotes);
 
-            const [pattern, score] = classify(relDensity, jackRate, chordRatio, colEntropy,
-                                               colDom, iv, colSpan, lnRatio);
+            let [pattern, score, jackRate = legacyJackRate, subtype] = keyCount === 7
+                ? classify7k(chords, singles)
+                : classify(relDensity, legacyJackRate, chordRatio, colEntropy, colDom, iv, colSpan);
+            const quadRows = chordCounts[3];
+            if (keyCount === 4 && (quadRows >= 5 || (quadRows >= 3 && quadRows / chords.length >= 0.08))) {
+                pattern = PatternType.JACK;
+                score = Math.max(score, 100 * quadRows / chords.length);
+                subtype = SubPatternType.JACK_QUAD;
+            }
 
             let rawDifficulty;
             if (pattern === PatternType.JACK) {
@@ -881,14 +977,15 @@ class PatternAnalyzer {
             const densityFactor = density > 0 ? Math.min(1.0, density / 15) : 0.0;
             const difficulty = rawDifficulty * densityFactor;
 
-            const subPattern = classifySub(pattern, jackRate, relDensity, jackDensity,
-                                            chordCounts, chordRatio, iv);
+            const subPattern = subtype ?? classifySub(pattern, jackRate, relDensity, jackDensity,
+                chordCounts, chordRatio, iv, keyCount);
 
             const result = new WindowResult();
             result.windowIdx = idx;
             result.startTime = t0;
             result.endTime = t1;
             result.noteCount = n;
+            result.ownedNoteCount = keyCount === 7 ? (starts[index + 1] ?? totalNotes) - startIdx : Math.min(n, step);
             result.density = Math.round(density * 100) / 100;
             result.jackRate = Math.round(jackRate * 1000) / 10;
             result.chordRatio = Math.round(chordRatio * 1000) / 1000;
@@ -1006,6 +1103,12 @@ class AnalysisOutput {
             subPatternRatios[sp] = Math.round(v * 10) / 10;
         }
 
+        const noteTotal = this.windows.reduce((sum, window) => sum + window.ownedNoteCount, 0);
+        const noteRatios = (field, types) => Object.fromEntries(Object.values(types).map(type => {
+            const count = this.windows.reduce((sum, w) => sum + (w[field] === type ? w.ownedNoteCount : 0), 0);
+            return [type, noteTotal ? Math.round(1000 * count / noteTotal) / 10 : 0];
+        }));
+
         return {
             beatmap: {
                 title: this.beatmap.title,
@@ -1020,6 +1123,9 @@ class AnalysisOutput {
             pattern_ratios: patternRatios,
             pattern_difficulty_ratios: patternDifficultyRatios,
             sub_pattern_ratios: subPatternRatios,
+            pattern_note_ratios: noteRatios("pattern", PatternType),
+            sub_pattern_note_ratios: noteRatios("subPattern", SubPatternType),
+            ln: analyzeLongNotes(this.beatmap),
             timeline: this.windows.map(w => ({
                 window_idx: w.windowIdx,
                 start_time: Math.round(w.startTime * 10) / 10,
