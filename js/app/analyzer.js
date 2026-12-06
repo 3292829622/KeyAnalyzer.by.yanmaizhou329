@@ -12,7 +12,6 @@ const SubPatternType = {
     JACK_SMALL: "Jack-S",
     JACK_MEDIUM: "Jack-M",
     JACK_LARGE: "Jack-L",
-    JACK_QUAD: "Jack-QS",
     JHS_JS: "JHS-JS",
     JHS_HS: "JHS-HS",
     JHS_QS: "JHS-QS",
@@ -756,7 +755,7 @@ function classifySub(pattern, jackRate, density, jackDensity, chordCounts, chord
     }
 
     else if (pattern === PatternType.JHS) {
-        if (keyCount === 7 ? quads >= 2 && quads / totalChords >= 0.08 : keyCount !== 4 && quads >= 5) {
+        if (keyCount === 7 ? quads >= 2 && quads / totalChords >= 0.08 : quads >= 5) {
             return SubPatternType.JHS_QS;
         }
         if (totalChords > 0) {
@@ -949,26 +948,9 @@ class PatternAnalyzer {
             const pbar = computePbarSunny(winNotes);
             const abar = computeAbarSunny(winNotes);
 
-            let [pattern, score, jackRate = legacyJackRate, subtype] = keyCount === 7
+            const [pattern, score, jackRate = legacyJackRate, subtype] = keyCount === 7
                 ? classify7k(chords, singles)
                 : classify(relDensity, legacyJackRate, chordRatio, colEntropy, colDom, iv, colSpan);
-            if (keyCount === 4 && chordCounts[3] >= 3) {
-                const quadIndices = chords.flatMap((chord, i) =>
-                    new Set(chord.map(note => note.column)).size === 4 ? [i] : []);
-                const quadCount = quadIndices.length;
-                const adjacentQuads = quadIndices.slice(1).filter((value, i) => value === quadIndices[i] + 1).length;
-                const largeJack = quadCount >= 3 && (
-                    adjacentQuads >= quadCount / 2 || (jackRate >= 0.65 && jackDensity >= 1.2)
-                );
-                const enoughQuads = quadCount >= 5 || (quadCount >= 3 && quadCount / chords.length >= 0.08);
-                const quadStream = enoughQuads && !largeJack && jackRate < 0.30;
-                if (largeJack || quadStream) {
-                    pattern = PatternType.JACK;
-                    score = Math.max(score, 100 * quadCount / chords.length);
-                    subtype = largeJack ? SubPatternType.JACK_LARGE : SubPatternType.JACK_QUAD;
-                }
-            }
-
             let rawDifficulty;
             if (pattern === PatternType.JACK) {
                 rawDifficulty = (jbar * 3.0 + xbar * 0.5 + pbar * 0.5 + abar * 0.3) * 1000;

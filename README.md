@@ -6,8 +6,8 @@ A real-time osu!mania 4K and 7K key pattern analyzer overlay for **tosu**. Displ
 
 - **Pattern Ratios**: Shows the percentage distribution of 4 main key patterns (Jack, Single Stream, JHS, Tech)
 - **Sub Patterns**: Detailed breakdown of chord and jack sub-patterns:
-  - Jack: Jack-S (小叠), Jack-M (中叠), Jack-L (大叠), Jack-QS (4K Quad Stream)
-  - JHS: JHS-JS (双押), JHS-HS (三押), JHS-QS (7K Quad Stream), JHS-BR (衩)
+  - Jack: Jack-S (小叠), Jack-M (中叠), Jack-L (大叠)
+  - JHS: JHS-JS (双押), JHS-HS (三押), JHS-QS (Quad Stream; displayed with Jack in 4K), JHS-BR (衩)
   - Stream: Stream-N (普通), Stream-C (大乱)
   - Tech: Tech-J (叠Tech), Tech-S (Stream Tech), Tech-M (JHS Tech), Tech-P (纯Tech)
 - **Long notes**: Release (协调), Inverse (反键), Shield (面盾), and LN Chordstream (面切) are independent coverage values and may overlap. Regular KFX uses note heads (HO).
@@ -81,7 +81,7 @@ export const APP_CONFIG = {
 
 | Pattern | Color | Sub-patterns |
 |---------|-------|--------------|
-| Jack | Red (#e74c3c) | Jack-S, Jack-M, Jack-L, Jack-QS |
+| Jack | Red (#e74c3c) | Jack-S, Jack-M, Jack-L |
 | Stream | Blue (#3498db) | Stream-N, Stream-C |
 | JHS | Green (#2ecc71) | JHS-JS, JHS-HS, JHS-QS, JHS-BR |
 | Tech | Orange (#f39c12) | Tech-J, Tech-S, Tech-M, Tech-P |
