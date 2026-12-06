@@ -29,6 +29,13 @@ const LN_STYLES = {
     Shield: ["面盾 · Shield", "#ffd28b"],
     LNStream: ["面切 · LN Chordstream", "#82e4d0"],
 };
+const QUAD_JACK_COLOR = "#d64c64";
+function displaySubtypeColor(subtype, keyCount, fallback = "#7f8c8d") {
+    return keyCount === 4 && subtype === "JHS-QS"
+        ? QUAD_JACK_COLOR
+        : SUB_PATTERN_COLORS[subtype] || fallback;
+}
+
 const SUB_PATTERN_LABELS = { "JHS-QS": "Quad Stream (JHS)",
     "JHS-BR": "Bracket (衩)" };
 const lnSection = document.getElementById("ln-section");
@@ -126,8 +133,13 @@ function renderPatternBars(data) {
 
     const patternOrder = ["Jack", "Stream", "JHS", "Tech"];
 
+    const quadShare = data.beatmap?.key_count === 4
+        ? (data.sub_pattern_note_ratios ?? data.sub_pattern_ratios)?.["JHS-QS"] || 0
+        : 0;
     const bars = patternOrder.map((pattern) => {
-        const ratio = (data.pattern_note_ratios ?? data.pattern_ratios)[pattern] || 0;
+        const rawRatio = (data.pattern_note_ratios ?? data.pattern_ratios)[pattern] || 0;
+        const shift = pattern === "Jack" ? quadShare : pattern === "JHS" ? -quadShare : 0;
+        const ratio = Math.max(0, rawRatio + shift);
         const color = PATTERN_COLORS[pattern] || "#7f8c8d";
 
         return `
@@ -163,7 +175,7 @@ function renderSubPatternBars(data) {
         const ratio = (data.sub_pattern_note_ratios ?? data.sub_pattern_ratios)[subPattern] || 0;
         if (ratio === 0) return "";
         
-        const color = SUB_PATTERN_COLORS[subPattern] || "#7f8c8d";
+        const color = displaySubtypeColor(subPattern, data.beatmap?.key_count);
 
         return `
             <div class="sub-pattern-bar-item">
@@ -195,7 +207,7 @@ function renderTimeline(data) {
     const itemWidth = Math.max(4, Math.floor(containerWidth / timeline.length));
     
     const items = timeline.map((item) => {
-        const color = SUB_PATTERN_COLORS[item.sub_pattern] || PATTERN_COLORS[item.pattern] || "#7f8c8d";
+        const color = displaySubtypeColor(item.sub_pattern, data.beatmap?.key_count, PATTERN_COLORS[item.pattern]);
         const opacity = item.pattern_score ? (0.5 + item.pattern_score / 100 * 0.5) : 0.7;
 
         return `
@@ -210,17 +222,17 @@ function renderTimeline(data) {
     timelineContainerEl.innerHTML = items;
     
     if (currentSettings.showTimelineLegend) {
-        renderTimelineLegend();
+        renderTimelineLegend(data.beatmap?.key_count);
     }
 }
 
-function renderTimelineLegend() {
+function renderTimelineLegend(keyCount) {
     if (!timelineLegendEl) return;
 
-    const legend = Object.entries(SUB_PATTERN_COLORS).map(([subPattern, color]) => `
+    const legend = Object.keys(SUB_PATTERN_COLORS).map(subPattern => `
         <div class="legend-item">
-            <div class="legend-color" style="background: ${color}"></div>
-            <div class="legend-text">${SUB_PATTERN_LABELS[subPattern] ?? subPattern}</div>
+            <div class="legend-color" style="background: ${displaySubtypeColor(subPattern, keyCount)}"></div>
+            <div class="legend-text">${keyCount === 4 && subPattern === "JHS-QS" ? "Quad Stream (Jack)" : SUB_PATTERN_LABELS[subPattern] ?? subPattern}</div>
         </div>
     `).join("");
 
