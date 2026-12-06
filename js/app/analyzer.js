@@ -952,11 +952,21 @@ class PatternAnalyzer {
             let [pattern, score, jackRate = legacyJackRate, subtype] = keyCount === 7
                 ? classify7k(chords, singles)
                 : classify(relDensity, legacyJackRate, chordRatio, colEntropy, colDom, iv, colSpan);
-            const quadRows = chordCounts[3];
-            if (keyCount === 4 && (quadRows >= 5 || (quadRows >= 3 && quadRows / chords.length >= 0.08))) {
-                pattern = PatternType.JACK;
-                score = Math.max(score, 100 * quadRows / chords.length);
-                subtype = SubPatternType.JACK_QUAD;
+            if (keyCount === 4 && chordCounts[3] >= 3) {
+                const quadIndices = chords.flatMap((chord, i) =>
+                    new Set(chord.map(note => note.column)).size === 4 ? [i] : []);
+                const quadCount = quadIndices.length;
+                const adjacentQuads = quadIndices.slice(1).filter((value, i) => value === quadIndices[i] + 1).length;
+                const largeJack = quadCount >= 3 && (
+                    adjacentQuads >= quadCount / 2 || (jackRate >= 0.65 && jackDensity >= 1.2)
+                );
+                const enoughQuads = quadCount >= 5 || (quadCount >= 3 && quadCount / chords.length >= 0.08);
+                const quadStream = enoughQuads && !largeJack && jackRate < 0.30;
+                if (largeJack || quadStream) {
+                    pattern = PatternType.JACK;
+                    score = Math.max(score, 100 * quadCount / chords.length);
+                    subtype = largeJack ? SubPatternType.JACK_LARGE : SubPatternType.JACK_QUAD;
+                }
             }
 
             let rawDifficulty;
